@@ -1,0 +1,33 @@
+name: Targeted reply regression
+on:
+  push:
+    branches: ['tmp/ci-*']
+permissions: read-all
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.x'
+      - run: npm ci
+      - run: npm run build
+      - name: Verify the unquoted reply test fails before the fix
+        shell: bash
+        run: |
+          cp packages/apps/src/contexts/activity.ts /tmp/fixed-activity.ts
+          cp .pilot-unfixed-activity.ts packages/apps/src/contexts/activity.ts
+          if npm run test --workspace=@microsoft/teams.apps -- --runInBand src/contexts/activity.test.ts -t 'does not change a message reused across targeted turns with reply' > /tmp/before.log 2>&1; then
+            cat /tmp/before.log
+            echo 'Regression unexpectedly passed before the fix'
+            exit 1
+          fi
+          cat /tmp/before.log
+          grep -F 'does not change a message reused across targeted turns with reply' /tmp/before.log
+          grep -F 'Expected:' /tmp/before.log
+          grep -F 'Received:' /tmp/before.log
+          cp /tmp/fixed-activity.ts packages/apps/src/contexts/activity.ts
+      - name: Run activity tests with the fix
+        run: npm run test --workspace=@microsoft/teams.apps -- --runInBand src/contexts/activity.test.ts
